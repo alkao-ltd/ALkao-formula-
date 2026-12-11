@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#1565c0">
+<title>Alkao Formula</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;font-family:system-ui,sans-serif;background:#f4f6f8;color:#1b2a35}
+header{background:#1565c0;color:#fff;padding:14px 16px;display:flex;align-items:center;gap:12px;position:sticky;top:0}
+header h1{font-size:18px;margin:0;flex:1}
+#retour{background:none;border:0;color:#fff;font-size:24px;display:none;padding:0 6px}
+main{padding:16px;max-width:520px;margin:0 auto}
+button{font-family:inherit;cursor:pointer}
+.champ{width:100%;padding:12px;font-size:16px;border:1px solid #b8c4ce;border-radius:8px;margin:6px 0 12px;background:#fff}
+.gros{display:block;width:100%;padding:18px;font-size:18px;font-weight:600;border:0;border-radius:12px;background:#1565c0;color:#fff;margin:10px 0}
+.sec{display:block;width:100%;padding:14px;font-size:16px;border:2px solid #1565c0;border-radius:12px;background:#fff;color:#1565c0;margin:10px 0}
+.item{display:block;width:100%;text-align:left;padding:14px;font-size:16px;border:1px solid #d3dbe2;border-radius:10px;background:#fff;margin:8px 0;color:#1b2a35}
+.item small{display:block;color:#5b6b78;margin-top:4px}
+.carte{background:#fff;border:1px solid #d3dbe2;border-radius:10px;padding:12px;margin:8px 0}
+.carte .haut{display:flex;justify-content:space-between;gap:8px}
+.carte .bas{display:flex;align-items:center;gap:8px;margin-top:8px}
+.carte input{flex:1;padding:8px;font-size:15px;border:1px solid #b8c4ce;border-radius:6px;min-width:0}
+.total{font-size:18px;font-weight:700;text-align:right;margin:12px 0}
+.avert{font-size:13px;color:#5b6b78;background:#fff7e0;border-radius:8px;padding:10px;margin-top:16px}
+label{font-weight:600;font-size:14px}
+</style>
+</head>
+<body>
+<header>
+  <button id="retour" aria-label="Retour">&#8592;</button>
+  <h1 id="titre">Alkao Formula</h1>
+</header>
+<main id="app"></main>
+
+<script>
+/* ===== BIBLIOTHÈQUE DE RECETTES =====
+   ingr = [nom, pourcentage]  (le total fait 100 %)
+   conso = kg de produit fini par m² et par couche
+   Ce sont des valeurs de départ : à tester sur 1 kg avant de fabriquer en grande quantité. */
+const RECETTES = [
+  {
+    id:"rebouchage", cat:"enduit", mots:"",
+    nom:"Enduit de rebouchage (intérieur)",
+    desc:"Pour boucher les trous et les fissures avant la peinture.",
+    conso:1.0,
+    ingr:[["Carbonate de calcium",68],["Eau",27],["Colle PVA",4],["Colle cellulosique (CMC)",0.5],["Conservateur",0.5]],
+    note:"Mélanger la poudre et la colle d'abord, ajouter l'eau petit à petit jusqu'à obtenir une pâte lisse. Laisser reposer 10 minutes."
+  },
+  {
+    id:"lissage", cat:"enduit", mots:"",
+    nom:"Enduit de lissage (intérieur)",
+    desc:"Pour obtenir un mur bien lisse avant la peinture.",
+    conso:0.8,
+    ingr:[["Carbonate de calcium fin",60],["Talc",3],["Eau",28],["Colle PVA",8],["Colle cellulosique (CMC)",0.5],["Conservateur",0.5]],
+    note:"Utiliser une poudre très fine. Passer en couche mince, laisser sécher, puis poncer légèrement."
+  },
+  {
+    id:"ciment", cat:"enduit", mots:"",
+    nom:"Enduit ciment (extérieur)",
+    desc:"Pour enduire les murs extérieurs. Environ 6 mm par couche.",
+    conso:12,
+    ingr:[["Ciment",22],["Sable fin",66],["Eau",11],["Résine d'accrochage",1]],
+    note:"Bien mouiller le mur avant d'appliquer. Humidifier l'enduit pendant 2 à 3 jours pour éviter les fissures."
+  },
+  {
+    id:"eau", cat:"peinture", mots:"mate vinylique",
+    nom:"Peinture à eau (vinylique, mate)",
+    desc:"Peinture mate pour les murs et plafonds intérieurs.",
+    conso:0.14,
+    ingr:[["Résine vinylique",20],["Eau",36],["Dioxyde de titane",10],["Carbonate de calcium",28],["Talc",3],["Additifs (dispersant, épaississant, antimousse, conservateur)",3]],
+    note:"Mélanger l'eau et les additifs, ajouter les poudres en remuant, puis la résine à la fin. Colorant au choix. Porter masque et gants pour les poudres."
+  },
+  {
+    id:"acrylique", cat:"peinture", mots:"graisse brillante brillant",
+    nom:"Peinture acrylique brillante (« la graisse »)",
+    desc:"Peinture brillante pour les murs.",
+    conso:0.12,
+    ingr:[["Résine acrylique (émulsion)",45],["Eau",28],["Dioxyde de titane",18],["Carbonate de calcium",5],["Agent de coalescence",2],["Additifs (dispersant, épaississant, antimousse, conservateur)",2]],
+    note:"Trop épaisse : ajouter un peu d'eau. Pas assez brillante : diminuer le carbonate de calcium. Porter masque et gants pour le dioxyde de titane."
+  },
+  {
+    id:"huile", cat:"peinture", mots:"glycéro glycerophtalique alkyde",
+    nom:"Peinture à l'huile (glycéro)",
+    desc:"Pour le bois, le fer, les portes et les fenêtres.",
+    conso:0.11,
+    ingr:[["Résine alkyde",45],["Dioxyde de titane",22],["White-spirit",28],["Charges (carbonate de calcium)",3.5],["Siccatif",1],["Antipeau",0.5]],
+    note:"Produit inflammable : travailler dans un endroit aéré, loin du feu, avec masque et gants. Ne jamais diluer avec de l'eau."
+  }
+];
+
+/* ===== OUTILS ===== */
+const $ = s => document.querySelector(s);
+const app = $("#app"), titre = $("#titre"), retour = $("#retour");
+let quant = [];
+
+function lire(k, d){ try{ const v = JSON.parse(localStorage.getItem(k)); return v == null ? d : v; }catch(e){ return d; } }
+function ecrire(k, v){ try{ localStorage.setItem(k, JSON.stringify(v)); }catch(e){} }
+function nb(n){ return Number(n).toLocaleString("fr-FR",{maximumFractionDigits:2}); }
+function num(v){ return parseFloat(String(v).replace(",", ".")) || 0; }
+function montrerRetour(f){ retour.style.display = "block"; retour.onclick = f; }
+
+/* ===== ÉCRANS ===== */
+function accueil(){
+  titre.textContent = "Alkao Formula";
+  retour.style.display = "none";
+  app.innerHTML = `
+    <input id="rech" class="champ" placeholder="Rechercher (ex. enduit de lissage)">
+    <div id="res"></div>
+    <button class="gros" onclick="liste('enduit')">Enduits</button>
+    <button class="gros" onclick="liste('peinture')">Peintures</button>
+    <button class="sec" onclick="recents()">Mes calculs récents</button>
+    <p class="avert">Les recettes sont des valeurs de départ. Teste toujours sur 1 kg avant de fabriquer en grande quantité.</p>`;
+  $("#rech").oninput = e => {
+    const q = e.target.value.toLowerCase().trim();
+    if(!q){ $("#res").innerHTML = ""; return; }
+    const trouve = RECETTES.filter(r => (r.nom + " " + r.desc + " " + r.mots).toLowerCase().includes(q));
+    $("#res").innerHTML = trouve.length
+      ? trouve.map(r => `<button class="item" onclick="recette('${r.id}')">${r.nom}</button>`).join("")
+      : "<p>Aucun résultat.</p>";
+  };
+}
+
+function liste(cat){
+  titre.textContent = cat === "enduit" ? "Enduits" : "Peintures";
+  montrerRetour(accueil);
+  app.innerHTML = RECETTES.filter(r => r.cat === cat)
+    .map(r => `<button class="item" onclick="recette('${r.id}')">${r.nom}<small>${r.desc}</small></button>`).join("");
+}
+
+function recette(id, s0, c0){
+  const r = RECETTES.find(x => x.id === id);
+  titre.textContent = r.nom;
+  montrerRetour(() => liste(r.cat));
+  app.innerHTML = `
+    <p>${r.desc}</p>
+    <label
