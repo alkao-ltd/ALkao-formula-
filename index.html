@@ -4,6 +4,8 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#1565c0">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
 <title>Alkao Formula</title>
 <style>
 *{box-sizing:border-box}
@@ -94,12 +96,31 @@ const RECETTES = [
 const $ = s => document.querySelector(s);
 const app = $("#app"), titre = $("#titre"), retour = $("#retour");
 let quant = [];
+let invite = null;
 
 function lire(k, d){ try{ const v = JSON.parse(localStorage.getItem(k)); return v == null ? d : v; }catch(e){ return d; } }
 function ecrire(k, v){ try{ localStorage.setItem(k, JSON.stringify(v)); }catch(e){} }
 function nb(n){ return Number(n).toLocaleString("fr-FR",{maximumFractionDigits:2}); }
 function num(v){ return parseFloat(String(v).replace(",", ".")) || 0; }
 function montrerRetour(f){ retour.style.display = "block"; retour.onclick = f; }
+
+/* ===== INSTALLATION (PWA) ===== */
+window.addEventListener("beforeinstallprompt", e => {
+  e.preventDefault();
+  invite = e;
+  const b = $("#inst");
+  if(b) b.style.display = "block";
+});
+window.addEventListener("appinstalled", () => {
+  invite = null;
+  const b = $("#inst");
+  if(b) b.style.display = "none";
+});
+if("serviceWorker" in navigator){
+  window.addEventListener("load", () => {
+    navigator.serviceWorker.register("sw.js").catch(() => {});
+  });
+}
 
 /* ===== ÉCRANS ===== */
 function accueil(){
@@ -111,7 +132,15 @@ function accueil(){
     <button class="gros" onclick="liste('enduit')">Enduits</button>
     <button class="gros" onclick="liste('peinture')">Peintures</button>
     <button class="sec" onclick="recents()">Mes calculs récents</button>
+    <button class="sec" id="inst" style="display:none">Installer l'application</button>
     <p class="avert">Les recettes sont des valeurs de départ. Teste toujours sur 1 kg avant de fabriquer en grande quantité.</p>`;
+  const b = $("#inst");
+  b.style.display = invite ? "block" : "none";
+  b.onclick = () => {
+    if(!invite) return;
+    invite.prompt();
+    invite.userChoice.finally(() => { invite = null; b.style.display = "none"; });
+  };
   $("#rech").oninput = e => {
     const q = e.target.value.toLowerCase().trim();
     if(!q){ $("#res").innerHTML = ""; return; }
@@ -209,4 +238,4 @@ function recents(){
 accueil();
 </script>
 </body>
-  </html>
+</html>
