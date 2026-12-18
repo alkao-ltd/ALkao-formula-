@@ -135,4 +135,78 @@ function recette(id, s0, c0){
   montrerRetour(() => liste(r.cat));
   app.innerHTML = `
     <p>${r.desc}</p>
-    <label
+    <label for="surf">Surface (m²)</label>
+    <input id="surf" class="champ" inputmode="decimal" placeholder="ex. 25" value="${s0 || ""}">
+    <label for="couches">Nombre de couches</label>
+    <select id="couches" class="champ"><option>1</option><option>2</option><option>3</option></select>
+    <button class="gros" id="calc">Calculer</button>
+    <div id="resultat"></div>`;
+  if(c0) $("#couches").value = c0;
+  $("#calc").onclick = () => calculer(r);
+  if(s0) calculer(r, true);
+}
+
+function calculer(r, sansSauver){
+  const s = num($("#surf").value), c = +$("#couches").value;
+  if(s <= 0){
+    $("#resultat").innerHTML = '<p class="avert">Entre une surface en m² (ex. 25).</p>';
+    return;
+  }
+  const masse = s * c * r.conso;
+  const prix = lire("prix", {});
+  quant = r.ingr.map(x => masse * x[1] / 100);
+  $("#resultat").innerHTML =
+    `<p><b>Total à fabriquer : ${nb(masse)} kg</b><br><small>Quantités en kg (1 litre d'eau = 1 kg)</small></p>` +
+    r.ingr.map((x, i) => `
+      <div class="carte">
+        <div class="haut"><span>${x[0]}</span><b>${nb(quant[i])} kg</b></div>
+        <div class="bas">
+          <input class="px" data-i="${i}" inputmode="decimal" placeholder="Prix du kg (FCFA)" value="${prix[x[0]] || ""}">
+          <span id="c${i}">0 FCFA</span>
+        </div>
+      </div>`).join("") +
+    `<div class="total">Coût total : <span id="total">0 FCFA</span></div>
+     <p class="avert">${r.note}<br><br>Valeurs de départ : à tester sur 1 kg avant de fabriquer en grande quantité.</p>`;
+  document.querySelectorAll(".px").forEach(inp => {
+    inp.oninput = () => {
+      const p = lire("prix", {});
+      p[r.ingr[+inp.dataset.i][0]] = inp.value;
+      ecrire("prix", p);
+      majCout();
+    };
+  });
+  majCout();
+  if(!sansSauver){
+    const l = lire("recents", []).filter(x => !(x.id === r.id && x.s === s && x.c === c));
+    l.unshift({id:r.id, s:s, c:c, d:new Date().toLocaleDateString("fr-FR")});
+    ecrire("recents", l.slice(0, 10));
+  }
+}
+
+function majCout(){
+  let total = 0;
+  document.querySelectorAll(".px").forEach(inp => {
+    const i = +inp.dataset.i;
+    const cout = quant[i] * num(inp.value);
+    total += cout;
+    $("#c" + i).textContent = nb(cout) + " FCFA";
+  });
+  $("#total").textContent = nb(total) + " FCFA";
+}
+
+function recents(){
+  titre.textContent = "Calculs récents";
+  montrerRetour(accueil);
+  const l = lire("recents", []);
+  app.innerHTML = l.length
+    ? l.map(x => {
+        const r = RECETTES.find(a => a.id === x.id);
+        return `<button class="item" onclick="recette('${x.id}', ${x.s}, ${x.c})">${r.nom}<small>${nb(x.s)} m² · ${x.c} couche(s) · ${x.d}</small></button>`;
+      }).join("")
+    : "<p>Aucun calcul pour le moment.</p>";
+}
+
+accueil();
+</script>
+</body>
+  </html>
