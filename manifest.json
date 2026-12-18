@@ -1,0 +1,19 @@
+{
+  "name": "Alkao Formula",
+  "short_name": "Alkao Formula",
+  "description": "Fabrique ton enduit et ta peinture : recettes, quantités et coût.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f4f6f8",
+  "theme_color": "#1565c0",
+  "lang": "fr",
+  "icons": [
+    {
+      "src": "icon.svg",
+      "sizes": "192x192 512x512",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}
