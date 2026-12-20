@@ -15,8 +15,9 @@ header h1{font-size:18px;margin:0;flex:1}
 #retour{background:none;border:0;color:#fff;font-size:24px;display:none;padding:0 6px}
 main{padding:16px;max-width:520px;margin:0 auto}
 button{font-family:inherit;cursor:pointer}
-.champ{width:100%;padding:12px;font-size:16px;border:1px solid #b8c4ce;border-radius:8px;margin:6px 0 12px;background:#fff}
+.champ{width:100%;padding:12px;font-size:16px;border:1px solid #b8c4ce;border-radius:8px;margin:6px 0 12px;background:#fff;font-family:inherit}
 .gros{display:block;width:100%;padding:18px;font-size:18px;font-weight:600;border:0;border-radius:12px;background:#1565c0;color:#fff;margin:10px 0}
+.gros:disabled{opacity:.6}
 .sec{display:block;width:100%;padding:14px;font-size:16px;border:2px solid #1565c0;border-radius:12px;background:#fff;color:#1565c0;margin:10px 0}
 .item{display:block;width:100%;text-align:left;padding:14px;font-size:16px;border:1px solid #d3dbe2;border-radius:10px;background:#fff;margin:8px 0;color:#1b2a35}
 .item small{display:block;color:#5b6b78;margin-top:4px}
@@ -37,6 +38,9 @@ label{font-weight:600;font-size:14px}
 <main id="app"></main>
 
 <script>
+/* ===== ADRESSE DU WORKER IA ===== */
+const URL_IA = "https://alkao-formula.alpeka7.workers.dev";
+
 /* ===== BIBLIOTHÈQUE DE RECETTES =====
    ingr = [nom, pourcentage]  (le total fait 100 %)
    conso = kg de produit fini par m² et par couche
@@ -131,6 +135,7 @@ function accueil(){
     <div id="res"></div>
     <button class="gros" onclick="liste('enduit')">Enduits</button>
     <button class="gros" onclick="liste('peinture')">Peintures</button>
+    <button class="sec" onclick="ia()">Demander à l'IA</button>
     <button class="sec" onclick="recents()">Mes calculs récents</button>
     <button class="sec" id="inst" style="display:none">Installer l'application</button>
     <p class="avert">Les recettes sont des valeurs de départ. Teste toujours sur 1 kg avant de fabriquer en grande quantité.</p>`;
@@ -145,9 +150,12 @@ function accueil(){
     const q = e.target.value.toLowerCase().trim();
     if(!q){ $("#res").innerHTML = ""; return; }
     const trouve = RECETTES.filter(r => (r.nom + " " + r.desc + " " + r.mots).toLowerCase().includes(q));
-    $("#res").innerHTML = trouve.length
-      ? trouve.map(r => `<button class="item" onclick="recette('${r.id}')">${r.nom}</button>`).join("")
-      : "<p>Aucun résultat.</p>";
+    if(trouve.length){
+      $("#res").innerHTML = trouve.map(r => `<button class="item" onclick="recette('${r.id}')">${r.nom}</button>`).join("");
+    } else {
+      $("#res").innerHTML = '<p>Aucun résultat dans la bibliothèque.</p><button class="sec" id="surIA">Demander à l\'IA</button>';
+      $("#surIA").onclick = () => ia(null, e.target.value.trim());
+    }
   };
 }
 
@@ -169,9 +177,11 @@ function recette(id, s0, c0){
     <label for="couches">Nombre de couches</label>
     <select id="couches" class="champ"><option>1</option><option>2</option><option>3</option></select>
     <button class="gros" id="calc">Calculer</button>
+    <button class="sec" id="surIA2">Demander à l'IA sur cette recette</button>
     <div id="resultat"></div>`;
   if(c0) $("#couches").value = c0;
   $("#calc").onclick = () => calculer(r);
+  $("#surIA2").onclick = () => ia(r.id);
   if(s0) calculer(r, true);
 }
 
@@ -233,6 +243,57 @@ function recents(){
         return `<button class="item" onclick="recette('${x.id}', ${x.s}, ${x.c})">${r.nom}<small>${nb(x.s)} m² · ${x.c} couche(s) · ${x.d}</small></button>`;
       }).join("")
     : "<p>Aucun calcul pour le moment.</p>";
+}
+
+/* ===== INTELLIGENCE ARTIFICIELLE ===== */
+function ia(rid, q0){
+  const r = rid ? RECETTES.find(x => x.id === rid) : null;
+  titre.textContent = "Demander à l'IA";
+  montrerRetour(() => r ? recette(r.id) : accueil());
+  app.innerHTML = `
+    <p>${r ? "Recette : <b>" + r.nom + "</b>" : "Pose ta question sur les enduits et les peintures."}</p>
+    <label for="q">Ta question</label>
+    <textarea id="q" class="champ" rows="4" maxlength="600" placeholder="ex. Je n'ai pas de talc, je mets quoi à la place ?"></textarea>
+    <button class="gros" id="env">Envoyer</button>
+    <div id="rep"></div>
+    <p class="avert">L'IA a besoin d'internet. Ses réponses sont des valeurs de départ : teste toujours sur 1 kg.</p>`;
+  if(q0) $("#q").value = q0;
+  $("#env").onclick = () => envoyer(r);
+}
+
+async function envoyer(r){
+  const q = $("#q").value.trim();
+  const rep = $("#rep"), btn = $("#env");
+  function erreur(msg){
+    rep.innerHTML = '<p class="avert" id="err"></p>';
+    $("#err").textContent = msg;
+  }
+  if(!q){ erreur("Écris ta question."); return; }
+  if(!navigator.onLine){ erreur("Pas de connexion internet. L'IA en a besoin. Les recettes marchent sans internet."); return; }
+  btn.disabled = true;
+  btn.textContent = "L'IA réfléchit...";
+  rep.innerHTML = "";
+  try{
+    const contexte = r ? r.nom + " : " + r.ingr.map(x => x[0] + " " + x[1] + " %").join(", ") : "";
+    const res = await fetch(URL_IA, {
+      method: "POST",
+      headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({question: q, contexte: contexte})
+    });
+    const d = await res.json();
+    if(!res.ok || d.erreur) throw new Error(d.erreur || "Erreur");
+    rep.innerHTML = '<div class="carte"><div id="txt" style="white-space:pre-wrap"></div></div><button class="sec" id="cop">Copier la réponse</button>';
+    $("#txt").textContent = d.reponse;
+    $("#cop").onclick = () => {
+      try{
+        navigator.clipboard.writeText(d.reponse).then(() => { $("#cop").textContent = "Copié"; });
+      }catch(e){}
+    };
+  }catch(e){
+    erreur(e.message || "L'IA ne répond pas pour le moment.");
+  }
+  btn.disabled = false;
+  btn.textContent = "Envoyer";
 }
 
 accueil();
