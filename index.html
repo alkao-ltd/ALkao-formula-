@@ -44,10 +44,11 @@ const URL_IA = "https://alkao-formula.alpeka7.workers.dev";
 /* ===== BIBLIOTHÈQUE DE RECETTES =====
    ingr = [nom, pourcentage]  (le total fait 100 %)
    conso = kg de produit fini par m² et par couche
+   mots = mots-clés pour la recherche (sans accents)
    Ce sont des valeurs de départ : à tester sur 1 kg avant de fabriquer en grande quantité. */
 const RECETTES = [
   {
-    id:"rebouchage", cat:"enduit", mots:"",
+    id:"rebouchage", cat:"enduit", mots:"reboucher trou fissure fente",
     nom:"Enduit de rebouchage (intérieur)",
     desc:"Pour boucher les trous et les fissures avant la peinture.",
     conso:1.0,
@@ -55,7 +56,7 @@ const RECETTES = [
     note:"Mélanger la poudre et la colle d'abord, ajouter l'eau petit à petit jusqu'à obtenir une pâte lisse. Laisser reposer 10 minutes."
   },
   {
-    id:"lissage", cat:"enduit", mots:"",
+    id:"lissage", cat:"enduit", mots:"lisse lisser poncer finition",
     nom:"Enduit de lissage (intérieur)",
     desc:"Pour obtenir un mur bien lisse avant la peinture.",
     conso:0.8,
@@ -63,7 +64,7 @@ const RECETTES = [
     note:"Utiliser une poudre très fine. Passer en couche mince, laisser sécher, puis poncer légèrement."
   },
   {
-    id:"ciment", cat:"enduit", mots:"",
+    id:"ciment", cat:"enduit", mots:"facade exterieur ciment sable mortier crepi",
     nom:"Enduit ciment (extérieur)",
     desc:"Pour enduire les murs extérieurs. Environ 6 mm par couche.",
     conso:12,
@@ -71,7 +72,7 @@ const RECETTES = [
     note:"Bien mouiller le mur avant d'appliquer. Humidifier l'enduit pendant 2 à 3 jours pour éviter les fissures."
   },
   {
-    id:"eau", cat:"peinture", mots:"mate vinylique",
+    id:"eau", cat:"peinture", mots:"mate vinylique plafond interieur",
     nom:"Peinture à eau (vinylique, mate)",
     desc:"Peinture mate pour les murs et plafonds intérieurs.",
     conso:0.14,
@@ -79,7 +80,7 @@ const RECETTES = [
     note:"Mélanger l'eau et les additifs, ajouter les poudres en remuant, puis la résine à la fin. Colorant au choix. Porter masque et gants pour les poudres."
   },
   {
-    id:"acrylique", cat:"peinture", mots:"graisse brillante brillant",
+    id:"acrylique", cat:"peinture", mots:"graisse brillante brillant satine acrylique",
     nom:"Peinture acrylique brillante (« la graisse »)",
     desc:"Peinture brillante pour les murs.",
     conso:0.12,
@@ -87,7 +88,7 @@ const RECETTES = [
     note:"Trop épaisse : ajouter un peu d'eau. Pas assez brillante : diminuer le carbonate de calcium. Porter masque et gants pour le dioxyde de titane."
   },
   {
-    id:"huile", cat:"peinture", mots:"glycéro glycerophtalique alkyde",
+    id:"huile", cat:"peinture", mots:"glycero glycerophtalique alkyde huile bois fer metal porte fenetre",
     nom:"Peinture à l'huile (glycéro)",
     desc:"Pour le bois, le fer, les portes et les fenêtres.",
     conso:0.11,
@@ -107,6 +108,7 @@ function ecrire(k, v){ try{ localStorage.setItem(k, JSON.stringify(v)); }catch(e
 function nb(n){ return Number(n).toLocaleString("fr-FR",{maximumFractionDigits:2}); }
 function num(v){ return parseFloat(String(v).replace(",", ".")) || 0; }
 function montrerRetour(f){ retour.style.display = "block"; retour.onclick = f; }
+function norm(s){ return String(s).toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, ""); }
 
 /* ===== INSTALLATION (PWA) ===== */
 window.addEventListener("beforeinstallprompt", e => {
@@ -147,9 +149,9 @@ function accueil(){
     invite.userChoice.finally(() => { invite = null; b.style.display = "none"; });
   };
   $("#rech").oninput = e => {
-    const q = e.target.value.toLowerCase().trim();
+    const q = norm(e.target.value).trim();
     if(!q){ $("#res").innerHTML = ""; return; }
-    const trouve = RECETTES.filter(r => (r.nom + " " + r.desc + " " + r.mots).toLowerCase().includes(q));
+    const trouve = RECETTES.filter(r => norm(r.nom + " " + r.desc + " " + r.mots).includes(q));
     if(trouve.length){
       $("#res").innerHTML = trouve.map(r => `<button class="item" onclick="recette('${r.id}')">${r.nom}</button>`).join("");
     } else {
@@ -261,6 +263,26 @@ function ia(rid, q0){
   $("#env").onclick = () => envoyer(r);
 }
 
+function bibliotheque(){
+  return RECETTES.map(x => x.nom + " : " + x.ingr.map(i => i[0] + " " + i[1] + " %").join(", ")).join("\n");
+}
+
+/* Cherche la recette de la bibliothèque la plus proche de la question.
+   Retourne null s'il n'y a pas de recette clairement meilleure que les autres. */
+function trouverRecette(q){
+  const inutiles = ["donne", "moi", "recette", "recettes", "faire", "pour", "avec", "dans", "quelle", "quel", "comment", "fabriquer", "veux", "voudrais", "besoin", "une", "des", "les", "mon", "mes"];
+  const mots = norm(q).split(/[^a-z0-9]+/)
+    .filter(m => m.length >= 4 && inutiles.indexOf(m) < 0)
+    .map(m => m.replace(/s$/, ""));
+  if(!mots.length) return null;
+  const notes = RECETTES.map(r => {
+    const texte = norm(r.nom + " " + r.desc + " " + r.mots);
+    return {r: r, n: mots.filter(m => texte.includes(m)).length};
+  }).sort((a, b) => b.n - a.n);
+  if(notes[0].n > 0 && notes[0].n > notes[1].n) return notes[0].r;
+  return null;
+}
+
 async function envoyer(r){
   const q = $("#q").value.trim();
   const rep = $("#rep"), btn = $("#env");
@@ -274,16 +296,31 @@ async function envoyer(r){
   btn.textContent = "L'IA réfléchit...";
   rep.innerHTML = "";
   try{
-    const contexte = r ? r.nom + " : " + r.ingr.map(x => x[0] + " " + x[1] + " %").join(", ") : "";
+    const ref = r || trouverRecette(q);
+    const contexte = ref
+      ? "(à recopier exactement, sans changer les pourcentages) " + ref.nom + " : " + ref.ingr.map(x => x[0] + " " + x[1] + " %").join(", ")
+      : "";
     const res = await fetch(URL_IA, {
       method: "POST",
       headers: {"Content-Type": "application/json"},
-      body: JSON.stringify({question: q, contexte: contexte})
+      body: JSON.stringify({question: q, contexte: contexte, bibliotheque: bibliotheque()})
     });
     const d = await res.json();
     if(!res.ok || d.erreur) throw new Error(d.erreur || "Erreur");
-    rep.innerHTML = '<div class="carte"><div id="txt" style="white-space:pre-wrap"></div></div><button class="sec" id="cop">Copier la réponse</button>';
+    let html = '<div class="carte"><div id="txt" style="white-space:pre-wrap"></div></div>';
+    if(ref && !r){
+      html += '<button class="gros" id="ouv"></button>';
+    }
+    if(ref){
+      html += '<p class="avert">La bibliothèque fait foi : si la réponse de l\'IA est différente de la recette de la bibliothèque, suis la bibliothèque.</p>';
+    }
+    html += '<button class="sec" id="cop">Copier la réponse</button>';
+    rep.innerHTML = html;
     $("#txt").textContent = d.reponse;
+    if(ref && !r){
+      $("#ouv").textContent = "Ouvrir la recette : " + ref.nom;
+      $("#ouv").onclick = () => recette(ref.id);
+    }
     $("#cop").onclick = () => {
       try{
         navigator.clipboard.writeText(d.reponse).then(() => { $("#cop").textContent = "Copié"; });
